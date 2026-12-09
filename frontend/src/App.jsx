@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
-import { Link, NavLink, Outlet, Route, Routes, useLocation, useOutletContext } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import api from "./api/client.js";
+import AuthPage from "./AuthPage.jsx";
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, BriefcaseBusiness,
   Check, ChevronDown, CircleHelp, Clock3, Compass, FileText, Flame, FolderKanban,
@@ -33,9 +35,52 @@ const paths = {
 };
 
 function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.get("/auth/me")
+      .then(({ data }) => {
+        const currentUser = data.data.user;
+        if (active && !currentUser.mustChangePassword) setUser(currentUser);
+      })
+      .catch((error) => {
+        if (!active || error.response?.status === 401) return;
+        setAuthError(error.response?.data?.message || "Unable to check your sign-in. Please try again.");
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function logout() {
+    await api.post("/auth/logout");
+    setUser(null);
+  }
+
+  const loginPage = authLoading
+    ? <div className="auth-loading" role="status">Checking your sign-in…</div>
+    : user
+      ? <Navigate to="/" replace />
+      : <AuthPage
+        initialError={authError}
+        onAuthenticated={(authenticatedUser) => {
+          setAuthError("");
+          setUser(authenticatedUser);
+        }}
+      />;
+
   return (
     <Routes>
-      <Route element={<DashboardLayout />}>
+      <Route path="/login" element={loginPage} />
+      <Route element={authLoading
+        ? <div className="auth-loading" role="status">Checking your sign-in…</div>
+        : user
+          ? <DashboardLayout user={user} onLogout={logout} />
+          : <Navigate to="/login" replace />}>
         <Route index element={<OverviewPage />} />
         <Route path="portfolio" element={<PortfolioPage />} />
         <Route path="performance" element={<PerformancePage />} />
@@ -47,14 +92,17 @@ function App() {
   );
 }
 
-function DashboardLayout() {
+function DashboardLayout({ user, onLogout }) {
   const { t } = useTranslation();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const routeTitle = Object.entries(paths).find(([, path]) => path === location.pathname)?.[0] || "overview";
+  const displayName = user.fullName || user.username;
+  const initials = displayName.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   return (
     <div className="app-shell">
@@ -87,13 +135,22 @@ function DashboardLayout() {
           <ArrowRight size={15} />
         </div>
         <button className="sidebar-profile" onClick={() => setProfileOpen((value) => !value)}>
-          <span className="avatar avatar-small">AS</span>
-          <span className="profile-summary"><strong>Ananya Sharma</strong><small>Student · Grade 11</small></span>
+          <span className="avatar avatar-small">{initials}</span>
+          <span className="profile-summary"><strong>{displayName}</strong><small>{user.role === "ADMIN" ? "Administrator" : user.course || "Student"}</small></span>
           <ChevronDown size={16} className={profileOpen ? "rotate-180" : ""} />
         </button>
         {profileOpen && (
           <div className="profile-menu">
             <Link to="/settings" onClick={() => setProfileOpen(false)}><Settings size={15} /> {t("accountSettings")}</Link>
+            <button type="button" onClick={async () => {
+              setLogoutError("");
+              try {
+                await onLogout();
+              } catch (error) {
+                setLogoutError(error.response?.data?.message || "Unable to log out. Please try again.");
+              }
+            }}><LogOut size={15} /> Sign out</button>
+            {logoutError && <p className="auth-error profile-error" role="alert">{logoutError}</p>}
           </div>
         )}
       </aside>
@@ -115,7 +172,7 @@ function DashboardLayout() {
               </button>
               {notificationsOpen && <div className="notification-popover"><strong>{t("allCaughtUp")}</strong><p>{t("notificationMessage")}</p><span>{t("learningReminder")}</span></div>}
             </div>
-            <button className="avatar avatar-top" aria-label={t("openProfile")} onClick={() => setProfileOpen((value) => !value)}>AS</button>
+            <button className="avatar avatar-top" aria-label={t("openProfile")} onClick={() => setProfileOpen((value) => !value)}>{initials}</button>
           </div>
         </header>
         <div className="page-content">

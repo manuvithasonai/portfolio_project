@@ -15,9 +15,9 @@ Copy `.env.example` to `.env` to configure the API base URL:
 VITE_API_BASE_URL=http://localhost:5000/api/v1
 ```
 
-The Axios client in `src/api/client.js` uses `http://localhost:5000/api/v1` by default. All future API modules should live under `src/api/` and use this shared client.
+The Axios client in `src/api/client.js` uses `http://localhost:5000/api/v1` by default and sends the backend's HttpOnly authentication cookie.
 
-`API-CONTRACT.md` was not present in the repository. The current dashboard content is preview/sample content and is marked as such in the interface. No API routes, payloads, response fields, status values, JWT claims, or authentication flows have been guessed. The API client is configured with the required base URL but no feature API requests are made until the agreed contract is available. There is no fake login or locally simulated persistence.
+The sign-in and student registration screens use the existing backend authentication routes. Dashboard content remains preview/sample content and is marked as such in the interface; it is not connected to account-specific data yet.
 
 ## Included views
 
@@ -29,9 +29,17 @@ The Axios client in `src/api/client.js` uses `http://localhost:5000/api/v1` by d
 
 English, Telugu, and Hindi translation resources are in `src/locales/`. The language selector applies changes immediately and remembers the selection in browser local storage. Language persistence does not store passwords or authentication credentials.
 
+## Sign-in and roles
+
+The sign-in screen supports separate student and admin login flows. Students can register from the sign-in page; newly registered accounts remain inactive until an administrator activates them. Login sessions use the backend's HttpOnly cookie, and accounts marked for a required password change are prompted to set a new password before entering the app.
+
+Admin accounts cannot be created through public sign-up. Provision the initial administrator from the backend's trusted environment with `npm run seed:admin` as described in the backend README. Admin login uses that provisioned account.
+
+The dashboard pages are still preview/sample content and are not yet connected to student or admin data APIs.
+
 ## Backend contract dependency
 
-The requested authenticated dashboards, role guards, user/project CRUD, verification, marks, file uploads, and public portfolio require the backend's exact `API-CONTRACT.md`. Those features cannot be connected safely without endpoint paths, request/response shapes, JWT transport and refresh rules, and the backend's exact role/status values. Add the agreed contract before wiring those API integrations.
+The authenticated dashboards, role-specific management pages, project CRUD, verification, marks, file uploads, and public portfolio still need their API integrations. Connect them using the backend's existing endpoint documentation and exact request/response shapes; do not infer endpoint paths or payloads.
 
 ## Build and deployment
 
